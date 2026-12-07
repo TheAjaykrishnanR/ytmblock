@@ -1,0 +1,40 @@
+{
+  "manifest_version": 3,
+  "name": "YTMBlock - YouTube Mobile Blocker",
+  "version": "1.0.0",
+  "description": "Block channels, videos, title keywords, and Shorts on YouTube Mobile (m.youtube.com).",
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "https://m.youtube.com/*"
+  ],
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "YTMBlock",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://m.youtube.com/*"
+      ],
+      "css": [
+        "content.css"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_start"
+    }
+  ]
+}

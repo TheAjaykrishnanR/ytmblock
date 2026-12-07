@@ -1,0 +1,127 @@
+/* YTMBlock - YouTube Mobile Blocker Styles */
+
+/* Hide blocked items cleanly without layout gaps */
+.ytmblock-hidden {
+  display: none !important;
+}
+
+/* Instant Shorts hiding when enabled */
+html.ytmblock-hide-shorts ytm-pivot-bar-item-renderer:has(.pivot-shorts),
+html.ytmblock-hide-shorts ytm-rich-section-renderer:has(ytm-shorts-lockup-view-model),
+html.ytmblock-hide-shorts ytm-rich-section-renderer:has(ytm-reel-shelf-renderer),
+html.ytmblock-hide-shorts ytm-reel-shelf-renderer,
+html.ytmblock-hide-shorts grid-shelf-view-model:has(ytm-shorts-lockup-view-model),
+html.ytmblock-hide-shorts ytm-shorts-lockup-view-model,
+html.ytmblock-hide-shorts ytm-reel-item-renderer,
+html.ytmblock-hide-shorts ytm-rich-item-renderer:has(a[href*="/shorts/"]),
+html.ytmblock-hide-shorts ytm-video-with-context-renderer:has(a[href*="/shorts/"]),
+html.ytmblock-hide-shorts ytm-compact-video-renderer:has(a[href*="/shorts/"]),
+html.ytmblock-hide-shorts ytm-item-section-renderer:has(ytm-reel-shelf-renderer),
+html.ytmblock-hide-shorts ytm-item-section-renderer:has(ytm-shorts-lockup-view-model) {
+  display: none !important;
+}
+
+/* Ensure bottom sheet expands to show injected menu items */
+bottom-sheet-container.ytmblock-enhanced .ytSpecBottomSheetLayoutContentWrapper {
+  max-height: 80vh !important;
+}
+
+/* Subtle accent for injected YTMBlock menu items */
+.ytmblock-menu-item {
+  cursor: pointer;
+}
+
+.ytmblock-menu-item .ytListItemViewModelTitleWrapper {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  gap: 2px;
+}
+
+.ytmblock-menu-item .ytmblock-menu-subtitle {
+  display: block;
+  font-size: 12px;
+  line-height: 16px;
+  opacity: 0.65;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 260px;
+}
+
+/* Legacy menu item styling fallback */
+.ytmblock-legacy-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  padding: 12px 16px;
+  background: transparent;
+  border: none;
+  color: inherit;
+  font-family: Roboto, Arial, sans-serif;
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ytmblock-legacy-menu-item:active {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.ytmblock-legacy-menu-item svg {
+  width: 24px;
+  height: 24px;
+  fill: currentColor;
+  flex-shrink: 0;
+}
+
+/* Toast notification */
+#ytmblock-toast {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: 64px;
+  z-index: 999999;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: #212121;
+  color: #f1f1f1;
+  font-family: Roboto, Arial, sans-serif;
+  font-size: 14px;
+  line-height: 1.35;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  opacity: 0;
+  transform: translateY(16px);
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+#ytmblock-toast.ytmblock-toast-visible {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+#ytmblock-toast .ytmblock-toast-msg {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#ytmblock-toast .ytmblock-toast-undo {
+  background: transparent;
+  border: none;
+  color: #3ea6ff;
+  font-weight: 600;
+  font-size: 14px;
+  padding: 4px 8px;
+  cursor: pointer;
+  flex-shrink: 0;
+}

@@ -1,0 +1,29 @@
+# OS files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Editor / IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Chrome extension packaging & keys
+*.crx
+*.pem
+*.zip
+dist/
+build/
+
+# Node / tooling (if added later)
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Local environment & backups
+.env
+.env.local
+ytmblock-backup.json

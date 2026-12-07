@@ -1,0 +1,682 @@
+(() => {
+  'use strict';
+
+  const DEFAULT_SETTINGS = {
+    enabled: true,
+    blockShorts: true,
+    blockedChannels: [],
+    blockedKeywords: [],
+    blockedVideos: [],
+  };
+
+  const CARD_SELECTORS = [
+    'ytm-rich-item-renderer',
+    'ytm-video-with-context-renderer',
+    'ytm-compact-video-renderer',
+    'ytm-playlist-video-renderer',
+    'ytm-shorts-lockup-view-model',
+    'ytm-reel-item-renderer',
+  ].join(', ');
+
+  const MENU_BUTTON_SELECTORS = [
+    '.ytLockupMetadataViewModelMenuButton',
+    'ytm-bottom-sheet-renderer.media-item-menu',
+    '.media-item-menu',
+    'button[aria-label="More actions"]',
+    'button[aria-label="Action menu"]',
+  ].join(', ');
+
+  let settings = { ...DEFAULT_SETTINGS };
+  let compiledChannels = [];
+  let compiledKeywords = [];
+  let blockedVideoIdSet = new Set();
+
+  let lastMenuContext = null;
+  let toastTimer = null;
+  let scanScheduled = false;
+  let lastUrl = location.href;
+
+  // --- Rule Compilation & Matching ---
+
+  function normalizeText(str) {
+    return (str || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  }
+
+  function compileRule(raw) {
+    const trimmed = (raw || '').trim();
+    if (!trimmed) return null;
+    const regexMatch = trimmed.match(/^\/(.+)\/([gimsuy]*)$/);
+    if (regexMatch) {
+      try {
+        const flags = regexMatch[2].includes('i') ? regexMatch[2] : regexMatch[2] + 'i';
+        return { type: 'regex', regex: new RegExp(regexMatch[1], flags), raw: trimmed };
+      } catch {
+        // Fallback to plain text if invalid regex
+      }
+    }
+    return { type: 'text', value: normalizeText(trimmed), raw: trimmed };
+  }
+
+  function rebuildCompiledRules() {
+    compiledChannels = (settings.blockedChannels || []).map(compileRule).filter(Boolean);
+    compiledKeywords = (settings.blockedKeywords || []).map(compileRule).filter(Boolean);
+    blockedVideoIdSet = new Set(
+      (settings.blockedVideos || []).map((v) => (typeof v === 'string' ? v : v.id)).filter(Boolean)
+    );
+  }
+
+  function isChannelBlocked(channelName) {
+    if (!channelName || !compiledChannels.length) return false;
+    const norm = normalizeText(channelName);
+    for (const rule of compiledChannels) {
+      if (rule.type === 'regex') {
+        if (rule.regex.test(channelName)) return true;
+      } else if (norm === rule.value) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function isTitleBlocked(title) {
+    if (!title || !compiledKeywords.length) return false;
+    const norm = normalizeText(title);
+    for (const rule of compiledKeywords) {
+      if (rule.type === 'regex') {
+        if (rule.regex.test(title)) return true;
+      } else if (rule.value && norm.includes(rule.value)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function isVideoIdBlocked(videoId) {
+    return Boolean(videoId && blockedVideoIdSet.has(videoId));
+  }
+
+  // --- Metadata Extraction ---
+
+  function extractVideoIdFromUrl(href) {
+    if (!href) return '';
+    try {
+      const url = new URL(href, location.origin);
+      if (url.pathname === '/watch') {
+        return url.searchParams.get('v') || '';
+      }
+      const shortsMatch = url.pathname.match(/^\/shorts\/([a-zA-Z0-9_-]{6,})/);
+      if (shortsMatch) return shortsMatch[1];
+    } catch {
+      // Fallback regex
+      const vMatch = href.match(/[?&]v=([a-zA-Z0-9_-]{6,})/);
+      if (vMatch) return vMatch[1];
+      const sMatch = href.match(/\/shorts\/([a-zA-Z0-9_-]{6,})/);
+      if (sMatch) return sMatch[1];
+    }
+    return '';
+  }
+
+  function extractVideoMetadata(card) {
+    if (!card) return { videoId: '', title: '', channelName: '' };
+
+    // 1. Video ID
+    let videoId = '';
+    const linkEl = card.querySelector('a[href*="/watch?v="], a[href*="/shorts/"]');
+    if (linkEl) {
+      videoId = extractVideoIdFromUrl(linkEl.getAttribute('href'));
+    }
+    if (!videoId) {
+      const contentIdHost = card.querySelector('[class*="content-id-"]');
+      if (contentIdHost) {
+        const m = contentIdHost.className.match(/content-id-([a-zA-Z0-9_-]{6,})/);
+        if (m) videoId = m[1];
+      }
+    }
+
+    // 2. Title
+    let title = '';
+    const h3Title = card.querySelector('h3.ytLockupMetadataViewModelHeadingReset[title]');
+    if (h3Title) {
+      title = h3Title.getAttribute('title') || '';
+    }
+    if (!title) {
+      const titleEl = card.querySelector(
+        'a.ytLockupMetadataViewModelTitle span.ytAttributedStringHost, ' +
+          'a.ytLockupMetadataViewModelTitle, ' +
+          '.media-item-headline, ' +
+          '.shortsLockupViewModelHostMetadataTitle, ' +
+          'h3, h4'
+      );
+      if (titleEl) {
+        title = (titleEl.textContent || '').trim();
+      }
+    }
+
+    // 3. Channel Name
+    let channelName = '';
+    // Modern yt-lockup-view-model: avatar aria-label="Go to channel <Name>"
+    const avatarBtn = card.querySelector('[aria-label^="Go to channel "]');
+    if (avatarBtn) {
+      channelName = (avatarBtn.getAttribute('aria-label') || '')
+        .slice('Go to channel '.length)
+        .trim();
+    }
+
+    // Fallback: first metadata text in yt-content-metadata-view-model
+    if (!channelName) {
+      const metaTexts = card.querySelectorAll(
+        'yt-content-metadata-view-model .ytContentMetadataViewModelMetadataText'
+      );
+      for (const el of metaTexts) {
+        const txt = (el.textContent || '').trim();
+        if (!txt) continue;
+        // Skip obvious non-channel metadata if channel is missing
+        if (/^(\d[\d.,]*[KMB]?\s+views?|Sponsored|Ad)$/i.test(txt)) continue;
+        channelName = txt;
+        break;
+      }
+    }
+
+    // Legacy ytm-media-item / ytm-video-with-context-renderer
+    if (!channelName) {
+      const byline = card.querySelector(
+        'ytm-badge-and-byline-renderer .ytm-badge-and-byline-item-byline'
+      );
+      if (byline) {
+        channelName = (byline.textContent || '').trim();
+      }
+    }
+
+    return {
+      videoId: videoId.trim(),
+      title: title.replace(/\s+/g, ' ').trim(),
+      channelName: channelName.replace(/\s+/g, ' ').trim(),
+    };
+  }
+
+  // --- DOM Filtering ---
+
+  function applyShortsClass() {
+    const shouldHideShorts = Boolean(settings.enabled && settings.blockShorts);
+    document.documentElement.classList.toggle('ytmblock-hide-shorts', shouldHideShorts);
+
+    if (shouldHideShorts && location.pathname.startsWith('/shorts/')) {
+      location.replace('https://m.youtube.com/');
+    }
+  }
+
+  function scanAndFilterPage() {
+    scanScheduled = false;
+    applyShortsClass();
+
+    // Filter Shorts chip in filter bar
+    const shouldHideShorts = Boolean(settings.enabled && settings.blockShorts);
+    document.querySelectorAll('ytm-chip-cloud-chip-renderer').forEach((chip) => {
+      const text = normalizeText(chip.textContent);
+      if (text === 'shorts') {
+        chip.classList.toggle('ytmblock-hidden', shouldHideShorts);
+      }
+    });
+
+    // Filter video cards
+    const cards = document.querySelectorAll(CARD_SELECTORS);
+    cards.forEach((card) => {
+      // Avoid double-hiding nested cards; act on the outermost matching card container
+      const parentCard = card.parentElement ? card.parentElement.closest(CARD_SELECTORS) : null;
+      if (parentCard) return;
+
+      if (!settings.enabled) {
+        if (card.classList.contains('ytmblock-hidden')) {
+          card.classList.remove('ytmblock-hidden');
+          card.removeAttribute('data-ytmblock-reason');
+        }
+        return;
+      }
+
+      const { videoId, title, channelName } = extractVideoMetadata(card);
+      let reason = '';
+
+      if (isVideoIdBlocked(videoId)) {
+        reason = 'video';
+      } else if (isChannelBlocked(channelName)) {
+        reason = 'channel';
+      } else if (isTitleBlocked(title)) {
+        reason = 'keyword';
+      }
+
+      if (reason) {
+        card.classList.add('ytmblock-hidden');
+        card.setAttribute('data-ytmblock-reason', reason);
+      } else if (card.classList.contains('ytmblock-hidden')) {
+        card.classList.remove('ytmblock-hidden');
+        card.removeAttribute('data-ytmblock-reason');
+      }
+    });
+  }
+
+  function scheduleScan() {
+    if (scanScheduled) return;
+    scanScheduled = true;
+    requestAnimationFrame(scanAndFilterPage);
+  }
+
+  // --- Storage Helpers ---
+
+  function saveSettings(partial) {
+    settings = { ...settings, ...partial };
+    rebuildCompiledRules();
+    scheduleScan();
+    return new Promise((resolve) => {
+      chrome.storage.local.set(partial, resolve);
+    });
+  }
+
+  function blockChannel(channelName) {
+    const clean = (channelName || '').trim();
+    if (!clean) return;
+    const norm = normalizeText(clean);
+    const exists = settings.blockedChannels.some((c) => normalizeText(c) === norm);
+    if (!exists) {
+      const next = [clean, ...settings.blockedChannels];
+      saveSettings({ blockedChannels: next });
+      showToast(`Blocked channel "${clean}"`, () => {
+        const reverted = settings.blockedChannels.filter((c) => normalizeText(c) !== norm);
+        saveSettings({ blockedChannels: reverted });
+      });
+    } else {
+      showToast(`Channel "${clean}" is already blocked`);
+    }
+  }
+
+  function blockVideo(videoId, title, channelName) {
+    const cleanId = (videoId || '').trim();
+    if (!cleanId) return;
+    const exists = blockedVideoIdSet.has(cleanId);
+    if (!exists) {
+      const entry = {
+        id: cleanId,
+        title: title || cleanId,
+        channel: channelName || '',
+        addedAt: Date.now(),
+      };
+      const next = [entry, ...settings.blockedVideos];
+      saveSettings({ blockedVideos: next });
+      showToast(`Blocked video`, () => {
+        const reverted = settings.blockedVideos.filter(
+          (v) => (typeof v === 'string' ? v : v.id) !== cleanId
+        );
+        saveSettings({ blockedVideos: reverted });
+      });
+    } else {
+      showToast(`Video is already blocked`);
+    }
+  }
+
+  // --- Toast Notification ---
+
+  function showToast(message, onUndo) {
+    let toast = document.getElementById('ytmblock-toast');
+    if (!toast) {
+      toast = document.createElement('div');
+      toast.id = 'ytmblock-toast';
+
+      const msgSpan = document.createElement('span');
+      msgSpan.className = 'ytmblock-toast-msg';
+
+      const undoButton = document.createElement('button');
+      undoButton.type = 'button';
+      undoButton.className = 'ytmblock-toast-undo';
+      undoButton.textContent = 'Undo';
+
+      toast.appendChild(msgSpan);
+      toast.appendChild(undoButton);
+      (document.body || document.documentElement).appendChild(toast);
+    }
+
+    const msgEl = toast.querySelector('.ytmblock-toast-msg');
+    const undoBtn = toast.querySelector('.ytmblock-toast-undo');
+    msgEl.textContent = message;
+
+    if (onUndo) {
+      undoBtn.style.display = '';
+      undoBtn.onclick = () => {
+        onUndo();
+        toast.classList.remove('ytmblock-toast-visible');
+        if (toastTimer) clearTimeout(toastTimer);
+      };
+    } else {
+      undoBtn.style.display = 'none';
+      undoBtn.onclick = null;
+    }
+
+    toast.classList.add('ytmblock-toast-visible');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      toast.classList.remove('ytmblock-toast-visible');
+    }, 4000);
+  }
+
+  // --- Bottom Sheet Menu Injection ---
+
+  function closeBottomSheet(sheetContainer) {
+    const scrimBtn =
+      (sheetContainer && sheetContainer.querySelector('ytw-scrim button, .ytWebScrimHiddenButton')) ||
+      document.querySelector('bottom-sheet-container:not([hidden]) ytw-scrim button');
+    if (scrimBtn) {
+      scrimBtn.click();
+      return;
+    }
+    const scrim =
+      (sheetContainer && sheetContainer.querySelector('ytw-scrim, .bottom-sheet-overlay')) ||
+      document.querySelector('bottom-sheet-container:not([hidden]) ytw-scrim');
+    if (scrim) {
+      scrim.click();
+      return;
+    }
+    if (location.hash === '#bottom-sheet') {
+      history.back();
+    }
+  }
+
+  const PATH_BLOCK_CHANNEL =
+    'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2Zm0 2c1.85 0 3.55.63 4.9 1.69L5.69 16.9A7.902 7.902 0 0 1 4 12c0-4.42 3.58-8 8-8Zm0 16c-1.85 0-3.55-.63-4.9-1.69L18.31 7.1A7.902 7.902 0 0 1 20 12c0 4.42-3.58 8-8 8Z';
+
+  const PATH_BLOCK_VIDEO =
+    'M2.81 2.81 1.39 4.22 3.17 6H3a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12.17l4.61 4.61 1.41-1.41L2.81 2.81ZM3 16V8h2.17l8 8H3Zm18-8v8c0 .34-.09.66-.24.94l-1.5-1.5A.98.98 0 0 0 19 15V9H9.83l-2-2H19a2 2 0 0 1 2 2Z';
+
+  function createSvgIcon(pathData) {
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(svgNS, 'svg');
+    svg.setAttribute('height', '24');
+    svg.setAttribute('width', '24');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('focusable', 'false');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.style.pointerEvents = 'none';
+    svg.style.display = 'inherit';
+    svg.style.width = '100%';
+    svg.style.height = '100%';
+
+    const path = document.createElementNS(svgNS, 'path');
+    path.setAttribute('d', pathData);
+    svg.appendChild(path);
+    return svg;
+  }
+
+  function createModernMenuItem(label, subtitle, pathData, onClick) {
+    const item = document.createElement('yt-list-item-view-model');
+    item.className = 'ytListItemViewModelHost ytmblock-menu-item';
+    item.setAttribute('role', 'presentation');
+
+    const layoutWrapper = document.createElement('div');
+    layoutWrapper.className =
+      'ytListItemViewModelLayoutWrapper ytListItemViewModelContainer ytListItemViewModelTappable ytListItemViewModelInPopup ytListItemViewModelNoTrailingText';
+
+    const mainContainer = document.createElement('div');
+    mainContainer.className = 'ytListItemViewModelMainContainer';
+
+    const imgContainer = document.createElement('div');
+    imgContainer.className = 'ytListItemViewModelImageContainer ytListItemViewModelLeading';
+    imgContainer.setAttribute('aria-hidden', 'true');
+
+    const c3Icon = document.createElement('c3-icon');
+    c3Icon.className = 'ytListItemViewModelAccessory ytListItemViewModelImage';
+    c3Icon.setAttribute('role', 'img');
+    c3Icon.setAttribute('fill-icon', 'false');
+    c3Icon.setAttribute('aria-hidden', 'true');
+
+    const iconShape = document.createElement('span');
+    iconShape.className = 'yt-icon-shape ytSpecIconShapeHost';
+
+    const iconFillDiv = document.createElement('div');
+    iconFillDiv.style.width = '100%';
+    iconFillDiv.style.height = '100%';
+    iconFillDiv.style.display = 'block';
+    iconFillDiv.style.fill = 'currentcolor';
+    iconFillDiv.appendChild(createSvgIcon(pathData));
+
+    iconShape.appendChild(iconFillDiv);
+    c3Icon.appendChild(iconShape);
+    imgContainer.appendChild(c3Icon);
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className =
+      'ytButtonOrAnchorHost ytButtonOrAnchorButton ytListItemViewModelButtonOrAnchor ytListItemViewModelTextWrapper';
+    btn.setAttribute('role', 'menuitem');
+
+    const btnInner = document.createElement('div');
+    const titleWrapper = document.createElement('div');
+    titleWrapper.className = 'ytListItemViewModelTitleWrapper';
+
+    const titleSpan = document.createElement('span');
+    titleSpan.className =
+      'ytAttributedStringHost ytListItemViewModelTitle ytAttributedStringWhiteSpacePreWrap';
+    titleSpan.setAttribute('role', 'text');
+    titleSpan.textContent = label;
+    titleWrapper.appendChild(titleSpan);
+
+    if (subtitle) {
+      const subSpan = document.createElement('span');
+      subSpan.className = 'ytmblock-menu-subtitle';
+      subSpan.textContent = subtitle;
+      titleWrapper.appendChild(subSpan);
+    }
+
+    btnInner.appendChild(titleWrapper);
+    btn.appendChild(btnInner);
+
+    mainContainer.appendChild(imgContainer);
+    mainContainer.appendChild(btn);
+    layoutWrapper.appendChild(mainContainer);
+    item.appendChild(layoutWrapper);
+
+    item.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      onClick();
+    });
+
+    return item;
+  }
+
+  function createLegacyMenuItem(label, subtitle, pathData, onClick) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'ytmblock-legacy-menu-item ytmblock-menu-item';
+    btn.appendChild(createSvgIcon(pathData));
+
+    const textWrap = document.createElement('span');
+    const labelSpan = document.createElement('span');
+    labelSpan.className = 'ytmblock-legacy-label';
+    labelSpan.textContent = label;
+    textWrap.appendChild(labelSpan);
+
+    if (subtitle) {
+      const subSpan = document.createElement('span');
+      subSpan.className = 'ytmblock-menu-subtitle';
+      subSpan.textContent = subtitle;
+      textWrap.appendChild(subSpan);
+    }
+
+    btn.appendChild(textWrap);
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      onClick();
+    });
+    return btn;
+  }
+
+  function tryInjectMenuOptions() {
+    if (!lastMenuContext || Date.now() - lastMenuContext.timestamp > 4000) {
+      return;
+    }
+
+    const openSheet = document.querySelector('bottom-sheet-container:not([hidden])');
+    if (!openSheet) return;
+    if (openSheet.querySelector('.ytmblock-menu-item')) return;
+
+    const { videoId, title, channelName } = lastMenuContext;
+    if (!channelName && !videoId) return;
+
+    // 1. Modern yt-list-view-model bottom sheet
+    const modernList = openSheet.querySelector('yt-list-view-model[role="menu"], yt-list-view-model');
+    if (modernList) {
+      openSheet.classList.add('ytmblock-enhanced');
+
+      if (channelName) {
+        const blockChannelEl = createModernMenuItem(
+          'Block channel',
+          channelName,
+          PATH_BLOCK_CHANNEL,
+          () => {
+            closeBottomSheet(openSheet);
+            blockChannel(channelName);
+          }
+        );
+        modernList.appendChild(blockChannelEl);
+      }
+
+      if (videoId) {
+        const blockVideoEl = createModernMenuItem(
+          'Block video',
+          title || '',
+          PATH_BLOCK_VIDEO,
+          () => {
+            closeBottomSheet(openSheet);
+            blockVideo(videoId, title, channelName);
+          }
+        );
+        modernList.appendChild(blockVideoEl);
+      }
+      return;
+    }
+
+    // 2. Legacy menu-content bottom sheet fallback
+    const legacyMenu = openSheet.querySelector('.menu-content, .bottom-sheet-media-menu-item')?.parentElement;
+    if (legacyMenu) {
+      openSheet.classList.add('ytmblock-enhanced');
+      if (channelName) {
+        legacyMenu.appendChild(
+          createLegacyMenuItem('Block channel', channelName, PATH_BLOCK_CHANNEL, () => {
+            closeBottomSheet(openSheet);
+            blockChannel(channelName);
+          })
+        );
+      }
+      if (videoId) {
+        legacyMenu.appendChild(
+          createLegacyMenuItem('Block video', title || '', PATH_BLOCK_VIDEO, () => {
+            closeBottomSheet(openSheet);
+            blockVideo(videoId, title, channelName);
+          })
+        );
+      }
+    }
+  }
+
+  // --- Event Listeners ---
+
+  function captureMenuTrigger(event) {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+
+    const menuBtn = target.closest(MENU_BUTTON_SELECTORS);
+    if (!menuBtn) return;
+
+    const card = menuBtn.closest(CARD_SELECTORS);
+    if (!card) return;
+
+    const meta = extractVideoMetadata(card);
+    if (meta.channelName || meta.videoId) {
+      lastMenuContext = {
+        ...meta,
+        timestamp: Date.now(),
+      };
+    }
+  }
+
+  document.addEventListener('pointerdown', captureMenuTrigger, true);
+  document.addEventListener('click', captureMenuTrigger, true);
+
+  // Observe DOM for new video cards and newly opened bottom sheets
+  const observer = new MutationObserver((mutations) => {
+    if (location.href !== lastUrl) {
+      lastUrl = location.href;
+      applyShortsClass();
+    }
+
+    let checkSheet = false;
+    for (const m of mutations) {
+      if (m.addedNodes.length > 0 || m.attributeName === 'hidden') {
+        checkSheet = true;
+        break;
+      }
+    }
+
+    if (checkSheet) {
+      tryInjectMenuOptions();
+    }
+    scheduleScan();
+  });
+
+  function startObserver() {
+    observer.observe(document.documentElement, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['hidden'],
+    });
+  }
+
+  // Listen for SPA navigation events
+  window.addEventListener('popstate', () => {
+    applyShortsClass();
+    scheduleScan();
+  });
+  window.addEventListener('hashchange', () => {
+    tryInjectMenuOptions();
+  });
+  window.addEventListener('yt-navigate-finish', () => {
+    applyShortsClass();
+    scheduleScan();
+  });
+
+  // Listen for settings changes from popup
+  chrome.storage.onChanged.addListener((changes, areaName) => {
+    if (areaName !== 'local') return;
+    let updated = false;
+    for (const key of Object.keys(DEFAULT_SETTINGS)) {
+      if (changes[key]) {
+        settings[key] = changes[key].newValue;
+        updated = true;
+      }
+    }
+    if (updated) {
+      rebuildCompiledRules();
+      scanAndFilterPage();
+    }
+  });
+
+  // Respond to popup stats requests
+  chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+    if (msg && msg.type === 'GET_STATS') {
+      const hiddenCards = document.querySelectorAll('.ytmblock-hidden[data-ytmblock-reason]').length;
+      sendResponse({ hiddenCount: hiddenCards });
+    }
+  });
+
+  // Initialize
+  chrome.storage.local.get(DEFAULT_SETTINGS, (stored) => {
+    settings = { ...DEFAULT_SETTINGS, ...stored };
+    rebuildCompiledRules();
+    applyShortsClass();
+    startObserver();
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', scanAndFilterPage, { once: true });
+    } else {
+      scanAndFilterPage();
+    }
+  });
+})();
