@@ -21,6 +21,42 @@ html.ytmblock-hide-shorts ytm-item-section-renderer:has(ytm-shorts-lockup-view-m
   display: none !important;
 }
 
+/* Hide bottom navigation bar */
+html.ytmblock-hide-bottom-bar ytm-pivot-bar-renderer {
+  display: none !important;
+}
+
+html.ytmblock-hide-bottom-bar ytm-app,
+html.ytmblock-hide-bottom-bar .page-container {
+  padding-bottom: 0 !important;
+}
+
+html.ytmblock-hide-bottom-bar #ytmblock-toast {
+  bottom: 16px;
+}
+
+/* Hide top category / filter chip bar */
+html.ytmblock-hide-category-bar ytm-feed-filter-chip-bar-renderer,
+html.ytmblock-hide-category-bar ytm-related-chip-cloud-renderer,
+html.ytmblock-hide-category-bar .chip-bar,
+html.ytmblock-hide-category-bar .feed-filter-chip-bar-renderer {
+  display: none !important;
+}
+
+/* Hide community posts, polls, and backstage threads */
+html.ytmblock-hide-community-posts ytm-backstage-post-thread-renderer,
+html.ytmblock-hide-community-posts ytm-backstage-post-renderer,
+html.ytmblock-hide-community-posts ytm-rich-item-renderer:has(ytm-backstage-post-thread-renderer),
+html.ytmblock-hide-community-posts ytm-rich-item-renderer:has(ytm-backstage-post-renderer),
+html.ytmblock-hide-community-posts ytm-rich-item-renderer:has(yt-post-header),
+html.ytmblock-hide-community-posts ytm-rich-section-renderer:has(ytm-backstage-post-thread-renderer),
+html.ytmblock-hide-community-posts ytm-rich-section-renderer:has(ytm-backstage-post-renderer),
+html.ytmblock-hide-community-posts ytm-rich-section-renderer:has(yt-post-header),
+html.ytmblock-hide-community-posts ytm-item-section-renderer:has(ytm-backstage-post-thread-renderer),
+html.ytmblock-hide-community-posts ytm-item-section-renderer:has(ytm-backstage-post-renderer) {
+  display: none !important;
+}
+
 /* Ensure bottom sheet expands cleanly without an empty scrollbar track */
 bottom-sheet-container.ytmblock-enhanced .ytSpecBottomSheetLayoutContentWrapper {
   max-height: 80vh !important;

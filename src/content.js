@@ -4,6 +4,9 @@
   const DEFAULT_SETTINGS = {
     enabled: true,
     blockShorts: true,
+    hideBottomBar: false,
+    hideCategoryBar: false,
+    hideCommunityPosts: false,
     blockedChannels: [],
     blockedKeywords: [],
     blockedVideos: [],
@@ -236,9 +239,18 @@
 
   // --- DOM Filtering ---
 
-  function applyShortsClass() {
-    const shouldHideShorts = Boolean(settings.enabled && settings.blockShorts);
-    document.documentElement.classList.toggle('ytmblock-hide-shorts', shouldHideShorts);
+  function applyDisplayClasses() {
+    const enabled = Boolean(settings.enabled);
+    const shouldHideShorts = enabled && Boolean(settings.blockShorts);
+    const root = document.documentElement;
+
+    root.classList.toggle('ytmblock-hide-shorts', shouldHideShorts);
+    root.classList.toggle('ytmblock-hide-bottom-bar', enabled && Boolean(settings.hideBottomBar));
+    root.classList.toggle('ytmblock-hide-category-bar', enabled && Boolean(settings.hideCategoryBar));
+    root.classList.toggle(
+      'ytmblock-hide-community-posts',
+      enabled && Boolean(settings.hideCommunityPosts)
+    );
 
     if (shouldHideShorts && location.pathname.startsWith('/shorts/')) {
       location.replace('https://m.youtube.com/');
@@ -247,7 +259,7 @@
 
   function scanAndFilterPage() {
     scanScheduled = false;
-    applyShortsClass();
+    applyDisplayClasses();
 
     // Filter Shorts chip in filter bar
     const shouldHideShorts = Boolean(settings.enabled && settings.blockShorts);
@@ -705,7 +717,7 @@
   const observer = new MutationObserver((mutations) => {
     if (location.href !== lastUrl) {
       lastUrl = location.href;
-      applyShortsClass();
+      applyDisplayClasses();
     }
 
     let checkSheet = false;
@@ -733,14 +745,14 @@
 
   // Listen for SPA navigation events
   window.addEventListener('popstate', () => {
-    applyShortsClass();
+    applyDisplayClasses();
     scheduleScan();
   });
   window.addEventListener('hashchange', () => {
     tryInjectMenuOptions();
   });
   window.addEventListener('yt-navigate-finish', () => {
-    applyShortsClass();
+    applyDisplayClasses();
     scheduleScan();
   });
 
@@ -772,7 +784,7 @@
   chrome.storage.local.get(DEFAULT_SETTINGS, (stored) => {
     settings = { ...DEFAULT_SETTINGS, ...stored };
     rebuildCompiledRules();
-    applyShortsClass();
+    applyDisplayClasses();
     startObserver();
     if (document.readyState === 'loading') {
       document.addEventListener('DOMContentLoaded', scanAndFilterPage, { once: true });

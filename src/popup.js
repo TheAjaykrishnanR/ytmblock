@@ -4,6 +4,9 @@
   const DEFAULT_SETTINGS = {
     enabled: true,
     blockShorts: true,
+    hideBottomBar: false,
+    hideCategoryBar: false,
+    hideCommunityPosts: false,
     blockedChannels: [],
     blockedKeywords: [],
     blockedVideos: [],
@@ -14,6 +17,9 @@
 
   const toggleEnabled = document.getElementById('toggle-enabled');
   const toggleShorts = document.getElementById('toggle-shorts');
+  const toggleBottomBar = document.getElementById('toggle-bottom-bar');
+  const toggleCategoryBar = document.getElementById('toggle-category-bar');
+  const toggleCommunityPosts = document.getElementById('toggle-community-posts');
   const pageStats = document.getElementById('page-stats');
   const countChannels = document.getElementById('count-channels');
   const countKeywords = document.getElementById('count-keywords');
@@ -60,6 +66,9 @@
   function render() {
     toggleEnabled.checked = Boolean(state.enabled);
     toggleShorts.checked = Boolean(state.blockShorts);
+    toggleBottomBar.checked = Boolean(state.hideBottomBar);
+    toggleCategoryBar.checked = Boolean(state.hideCategoryBar);
+    toggleCommunityPosts.checked = Boolean(state.hideCommunityPosts);
 
     countChannels.textContent = String(state.blockedChannels.length);
     countKeywords.textContent = String(state.blockedKeywords.length);
@@ -235,6 +244,18 @@
     savePartial({ blockShorts: toggleShorts.checked });
   });
 
+  toggleBottomBar.addEventListener('change', () => {
+    savePartial({ hideBottomBar: toggleBottomBar.checked });
+  });
+
+  toggleCategoryBar.addEventListener('change', () => {
+    savePartial({ hideCategoryBar: toggleCategoryBar.checked });
+  });
+
+  toggleCommunityPosts.addEventListener('change', () => {
+    savePartial({ hideCommunityPosts: toggleCommunityPosts.checked });
+  });
+
   btnClear.addEventListener('click', () => {
     if (activeTab === 'channels' && state.blockedChannels.length) {
       savePartial({ blockedChannels: [] });
@@ -268,6 +289,16 @@
           enabled: typeof parsed.enabled === 'boolean' ? parsed.enabled : state.enabled,
           blockShorts:
             typeof parsed.blockShorts === 'boolean' ? parsed.blockShorts : state.blockShorts,
+          hideBottomBar:
+            typeof parsed.hideBottomBar === 'boolean' ? parsed.hideBottomBar : state.hideBottomBar,
+          hideCategoryBar:
+            typeof parsed.hideCategoryBar === 'boolean'
+              ? parsed.hideCategoryBar
+              : state.hideCategoryBar,
+          hideCommunityPosts:
+            typeof parsed.hideCommunityPosts === 'boolean'
+              ? parsed.hideCommunityPosts
+              : state.hideCommunityPosts,
           blockedChannels: Array.isArray(parsed.blockedChannels)
             ? parsed.blockedChannels.filter((x) => typeof x === 'string')
             : state.blockedChannels,

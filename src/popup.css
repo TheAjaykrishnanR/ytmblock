@@ -53,31 +53,30 @@ body {
   color: #aaaaaa;
 }
 
-.toggle-card {
+.toggles-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin: 10px 14px 8px;
+}
+
+.toggle-tile {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin: 10px 14px 8px;
-  padding: 10px 12px;
-  border-radius: 10px;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 9px;
   background: #1d1d1d;
   border: 1px solid #2b2b2b;
 }
 
-.toggle-info {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
 .toggle-title {
   font-weight: 600;
-  font-size: 13px;
-}
-
-.toggle-desc {
-  font-size: 11px;
-  color: #aaaaaa;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Switch */
@@ -87,6 +86,11 @@ body {
   width: 38px;
   height: 22px;
   flex-shrink: 0;
+}
+
+.switch-sm {
+  width: 32px;
+  height: 18px;
 }
 
 .switch input {
@@ -116,12 +120,23 @@ body {
   transition: transform 0.2s;
 }
 
+.switch-sm .slider::before {
+  height: 14px;
+  width: 14px;
+  left: 2px;
+  bottom: 2px;
+}
+
 .switch input:checked + .slider {
   background: #ff0033;
 }
 
 .switch input:checked + .slider::before {
   transform: translateX(16px);
+}
+
+.switch-sm input:checked + .slider::before {
+  transform: translateX(14px);
 }
 
 /* Tabs */

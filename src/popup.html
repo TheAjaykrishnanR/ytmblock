@@ -25,15 +25,35 @@
     </label>
   </header>
 
-  <section class="toggle-card">
-    <div class="toggle-info">
+  <section class="toggles-grid">
+    <div class="toggle-tile" title="Hide Shorts shelves, tab, cards & /shorts/">
       <span class="toggle-title">Block Shorts</span>
-      <span class="toggle-desc">Hide Shorts shelves, tab, cards &amp; /shorts/</span>
+      <label class="switch switch-sm">
+        <input type="checkbox" id="toggle-shorts">
+        <span class="slider"></span>
+      </label>
     </div>
-    <label class="switch">
-      <input type="checkbox" id="toggle-shorts">
-      <span class="slider"></span>
-    </label>
+    <div class="toggle-tile" title="Hide bottom navigation bar (Home, Subscriptions, You)">
+      <span class="toggle-title">Bottom Bar</span>
+      <label class="switch switch-sm">
+        <input type="checkbox" id="toggle-bottom-bar">
+        <span class="slider"></span>
+      </label>
+    </div>
+    <div class="toggle-tile" title="Hide top category filter chips bar">
+      <span class="toggle-title">Category Bar</span>
+      <label class="switch switch-sm">
+        <input type="checkbox" id="toggle-category-bar">
+        <span class="slider"></span>
+      </label>
+    </div>
+    <div class="toggle-tile" title="Hide community posts, polls & image threads">
+      <span class="toggle-title">Community Posts</span>
+      <label class="switch switch-sm">
+        <input type="checkbox" id="toggle-community-posts">
+        <span class="slider"></span>
+      </label>
+    </div>
   </section>
 
   <nav class="tabs" role="tablist">
