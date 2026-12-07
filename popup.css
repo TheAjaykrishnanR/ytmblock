@@ -182,22 +182,28 @@ body {
 
 .add-form {
   display: flex;
+  align-items: stretch;
   gap: 6px;
   margin-bottom: 6px;
 }
 
-.add-form input {
+.add-form textarea {
   flex: 1;
   background: #181818;
   border: 1px solid #303030;
   border-radius: 8px;
   color: #f1f1f1;
   padding: 7px 10px;
+  font-family: inherit;
   font-size: 12.5px;
+  line-height: 1.35;
+  resize: vertical;
+  min-height: 46px;
+  max-height: 120px;
   outline: none;
 }
 
-.add-form input:focus {
+.add-form textarea:focus {
   border-color: #3ea6ff;
 }
 

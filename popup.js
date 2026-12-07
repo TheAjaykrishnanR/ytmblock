@@ -42,16 +42,18 @@
   function updateTabMeta() {
     if (activeTab === 'channels') {
       addForm.hidden = false;
-      ruleInput.placeholder = 'Channel name or /regex/';
-      tabHint.innerHTML = 'Exact channel name (case-insensitive) or wrap in <code>/regex/</code>';
+      ruleInput.placeholder = 'Channel names or /regex/ (comma or newline separated)';
+      tabHint.innerHTML =
+        'Separate multiple with commas or newlines. Ctrl+Enter to add. Supports <code>/regex/</code>';
     } else if (activeTab === 'keywords') {
       addForm.hidden = false;
-      ruleInput.placeholder = 'Video title keyword or /regex/';
-      tabHint.innerHTML = 'Matches any video title containing the keyword or <code>/regex/</code>';
+      ruleInput.placeholder = 'Video title keywords or /regex/ (comma or newline separated)';
+      tabHint.innerHTML =
+        'Separate multiple with commas or newlines. Ctrl+Enter to add. Supports <code>/regex/</code>';
     } else {
       addForm.hidden = false;
-      ruleInput.placeholder = 'YouTube video ID or URL (e.g. dQw4w9WgXcQ)';
-      tabHint.textContent = 'Videos blocked via the 3-dot menu or added by ID/URL';
+      ruleInput.placeholder = 'Video IDs or URLs (comma or newline separated)';
+      tabHint.textContent = 'Videos blocked via the 3-dot menu or added in bulk by ID/URL';
     }
   }
 
@@ -140,28 +142,77 @@
     return trimmed;
   }
 
+  function parseBulkEntries(raw) {
+    const entries = [];
+    const lines = (raw || '').split(/\r?\n/);
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      // Preserve /regex/flags patterns that may contain commas (e.g. /foo{1,3}/i)
+      if (/^\/.+\/[gimsuy]*$/.test(trimmed)) {
+        entries.push(trimmed);
+      } else {
+        for (const part of trimmed.split(',')) {
+          const item = part.trim();
+          if (item) entries.push(item);
+        }
+      }
+    }
+    return entries;
+  }
+
+  ruleInput.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+      e.preventDefault();
+      addForm.requestSubmit();
+    }
+  });
+
   addForm.addEventListener('submit', (e) => {
     e.preventDefault();
-    const val = ruleInput.value.trim();
-    if (!val) return;
+    const entries = parseBulkEntries(ruleInput.value);
+    if (!entries.length) return;
 
     if (activeTab === 'channels') {
-      const norm = normalizeText(val);
-      if (!state.blockedChannels.some((c) => normalizeText(c) === norm)) {
-        savePartial({ blockedChannels: [val, ...state.blockedChannels] });
+      const existing = new Set(state.blockedChannels.map(normalizeText));
+      const toAdd = [];
+      for (const val of entries) {
+        const norm = normalizeText(val);
+        if (!existing.has(norm)) {
+          existing.add(norm);
+          toAdd.push(val);
+        }
+      }
+      if (toAdd.length) {
+        savePartial({ blockedChannels: [...toAdd, ...state.blockedChannels] });
       }
     } else if (activeTab === 'keywords') {
-      const norm = normalizeText(val);
-      if (!state.blockedKeywords.some((k) => normalizeText(k) === norm)) {
-        savePartial({ blockedKeywords: [val, ...state.blockedKeywords] });
+      const existing = new Set(state.blockedKeywords.map(normalizeText));
+      const toAdd = [];
+      for (const val of entries) {
+        const norm = normalizeText(val);
+        if (!existing.has(norm)) {
+          existing.add(norm);
+          toAdd.push(val);
+        }
+      }
+      if (toAdd.length) {
+        savePartial({ blockedKeywords: [...toAdd, ...state.blockedKeywords] });
       }
     } else {
-      const id = parseVideoId(val);
-      const exists = state.blockedVideos.some((v) => (typeof v === 'string' ? v : v.id) === id);
-      if (!exists && id) {
-        savePartial({
-          blockedVideos: [{ id, title: id, channel: '', addedAt: Date.now() }, ...state.blockedVideos],
-        });
+      const existing = new Set(
+        state.blockedVideos.map((v) => (typeof v === 'string' ? v : v.id))
+      );
+      const toAdd = [];
+      for (const val of entries) {
+        const id = parseVideoId(val);
+        if (id && !existing.has(id)) {
+          existing.add(id);
+          toAdd.push({ id, title: id, channel: '', addedAt: Date.now() });
+        }
+      }
+      if (toAdd.length) {
+        savePartial({ blockedVideos: [...toAdd, ...state.blockedVideos] });
       }
     }
 

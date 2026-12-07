@@ -50,16 +50,16 @@
 
   <main class="panel">
     <form id="add-form" class="add-form">
-      <input
-        type="text"
+      <textarea
         id="rule-input"
-        placeholder="Channel name or /regex/"
+        rows="2"
+        placeholder="Channel names or /regex/ (comma or newline separated)"
         autocomplete="off"
-      >
+      ></textarea>
       <button type="submit" id="add-btn">Add</button>
     </form>
     <div class="hint" id="tab-hint">
-      Exact channel name (case-insensitive) or wrap in <code>/regex/</code>
+      Separate multiple entries with commas or newlines. Wrap regex in <code>/regex/</code>
     </div>
 
     <ul id="rule-list" class="rule-list"></ul>
