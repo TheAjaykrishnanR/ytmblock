@@ -20,6 +20,7 @@
 
   const MENU_BUTTON_SELECTORS = [
     '.ytLockupMetadataViewModelMenuButton',
+    'yt-overflow-menu-button-view-model',
     'ytm-bottom-sheet-renderer.media-item-menu',
     '.media-item-menu',
     'button[aria-label="More actions"]',
@@ -184,6 +185,45 @@
       );
       if (byline) {
         channelName = (byline.textContent || '').trim();
+      }
+    }
+
+    return {
+      videoId: videoId.trim(),
+      title: title.replace(/\s+/g, ' ').trim(),
+      channelName: channelName.replace(/\s+/g, ' ').trim(),
+    };
+  }
+
+  function extractWatchPageMetadata() {
+    const videoId = extractVideoIdFromUrl(location.href);
+
+    let title = '';
+    const titleEl = document.querySelector(
+      'yt-video-metadata-view-model h2.ytVideoMetadataViewModelTitle, ' +
+        'ytm-slim-video-information-renderer h2, ' +
+        'h2.slim-video-information-title'
+    );
+    if (titleEl) {
+      title = (titleEl.textContent || '').trim();
+    } else if (document.title) {
+      title = document.title.replace(/\s*-\s*YouTube$/i, '').trim();
+    }
+
+    let channelName = '';
+    const channelHeader = document.querySelector('yt-channel-bar-header-view-model[aria-label]');
+    if (channelHeader) {
+      const aria = (channelHeader.getAttribute('aria-label') || '').trim();
+      channelName = aria.replace(/\s+[\d.,]+\s*[KMB]?\s+subscribers?$/i, '').trim();
+    }
+    if (!channelName) {
+      const ownerName = document.querySelector(
+        'ytm-slim-owner-renderer .slim-owner-channel-name, ' +
+          'ytm-video-owner-renderer .slim-owner-channel-name, ' +
+          'yt-video-subtitle-view-model .ytVideoSubtitleViewModelBoldSubstring'
+      );
+      if (ownerName) {
+        channelName = (ownerName.textContent || '').trim();
       }
     }
 
@@ -393,9 +433,9 @@
     svg.setAttribute('focusable', 'false');
     svg.setAttribute('aria-hidden', 'true');
     svg.style.pointerEvents = 'none';
-    svg.style.display = 'inherit';
-    svg.style.width = '100%';
-    svg.style.height = '100%';
+    svg.style.display = 'block';
+    svg.style.width = '24px';
+    svg.style.height = '24px';
 
     const path = document.createElementNS(svgNS, 'path');
     path.setAttribute('d', pathData);
@@ -481,14 +521,35 @@
   }
 
   function createLegacyMenuItem(label, subtitle, pathData, onClick) {
+    const renderer = document.createElement('ytm-menu-service-item-renderer');
+    renderer.className = 'ytmblock-menu-item';
+
+    const menuItem = document.createElement('ytm-menu-item');
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'ytmblock-legacy-menu-item ytmblock-menu-item';
-    btn.appendChild(createSvgIcon(pathData));
+    btn.className = 'menu-item-button';
+
+    const c3Icon = document.createElement('c3-icon');
+    c3Icon.setAttribute('fill-icon', 'false');
+    c3Icon.setAttribute('aria-hidden', 'true');
+
+    const iconShape = document.createElement('span');
+    iconShape.className = 'yt-icon-shape ytSpecIconShapeHost ytmblock-icon-box';
+
+    const iconFillDiv = document.createElement('div');
+    iconFillDiv.className = 'ytmblock-icon-box';
+    iconFillDiv.style.fill = 'currentcolor';
+    iconFillDiv.appendChild(createSvgIcon(pathData));
+
+    iconShape.appendChild(iconFillDiv);
+    c3Icon.appendChild(iconShape);
 
     const textWrap = document.createElement('span');
+    textWrap.className = 'ytmblock-legacy-text';
+
     const labelSpan = document.createElement('span');
-    labelSpan.className = 'ytmblock-legacy-label';
+    labelSpan.className = 'ytAttributedStringHost';
+    labelSpan.setAttribute('role', 'text');
     labelSpan.textContent = label;
     textWrap.appendChild(labelSpan);
 
@@ -499,13 +560,17 @@
       textWrap.appendChild(subSpan);
     }
 
+    btn.appendChild(c3Icon);
     btn.appendChild(textWrap);
+    menuItem.appendChild(btn);
+    renderer.appendChild(menuItem);
+
     btn.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
       onClick();
     });
-    return btn;
+    return renderer;
   }
 
   function tryInjectMenuOptions() {
@@ -553,8 +618,8 @@
       return;
     }
 
-    // 2. Legacy menu-content bottom sheet fallback
-    const legacyMenu = openSheet.querySelector('.menu-content, .bottom-sheet-media-menu-item')?.parentElement;
+    // 2. Legacy bottom-sheet-media-menu-item / menu-content bottom sheet
+    const legacyMenu = openSheet.querySelector('.bottom-sheet-media-menu-item, .menu-content');
     if (legacyMenu) {
       openSheet.classList.add('ytmblock-enhanced');
       if (channelName) {
@@ -586,10 +651,19 @@
     if (!menuBtn) return;
 
     const card = menuBtn.closest(CARD_SELECTORS);
-    if (!card) return;
+    let meta = null;
+    if (card) {
+      meta = extractVideoMetadata(card);
+    } else if (
+      location.pathname === '/watch' &&
+      menuBtn.closest(
+        'yt-overflow-menu-button-view-model, yt-compactify-video-action-bar-view-model, ytm-slim-video-action-bar-renderer'
+      )
+    ) {
+      meta = extractWatchPageMetadata();
+    }
 
-    const meta = extractVideoMetadata(card);
-    if (meta.channelName || meta.videoId) {
+    if (meta && (meta.channelName || meta.videoId)) {
       lastMenuContext = {
         ...meta,
         timestamp: Date.now(),
