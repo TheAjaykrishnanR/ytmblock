@@ -21,9 +21,16 @@ html.ytmblock-hide-shorts ytm-item-section-renderer:has(ytm-shorts-lockup-view-m
   display: none !important;
 }
 
-/* Ensure bottom sheet expands to show injected menu items */
+/* Ensure bottom sheet expands cleanly without an empty scrollbar track */
 bottom-sheet-container.ytmblock-enhanced .ytSpecBottomSheetLayoutContentWrapper {
   max-height: 80vh !important;
+  height: auto !important;
+  overflow-y: auto !important;
+  scrollbar-width: none !important;
+}
+
+bottom-sheet-container.ytmblock-enhanced .ytSpecBottomSheetLayoutContentWrapper::-webkit-scrollbar {
+  display: none !important;
 }
 
 /* Subtle accent for injected YTMBlock menu items */

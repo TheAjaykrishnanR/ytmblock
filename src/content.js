@@ -401,19 +401,23 @@
   function closeBottomSheet(sheetContainer) {
     const scrimBtn =
       (sheetContainer && sheetContainer.querySelector('ytw-scrim button, .ytWebScrimHiddenButton')) ||
-      document.querySelector('bottom-sheet-container:not([hidden]) ytw-scrim button');
+      document.querySelector(
+        'bottom-sheet-container:not([hidden]) ytw-scrim button, .menu-container ytw-scrim button'
+      );
     if (scrimBtn) {
       scrimBtn.click();
       return;
     }
     const scrim =
       (sheetContainer && sheetContainer.querySelector('ytw-scrim, .bottom-sheet-overlay')) ||
-      document.querySelector('bottom-sheet-container:not([hidden]) ytw-scrim');
+      document.querySelector(
+        'bottom-sheet-container:not([hidden]) ytw-scrim, .menu-container ytw-scrim'
+      );
     if (scrim) {
       scrim.click();
       return;
     }
-    if (location.hash === '#bottom-sheet') {
+    if (location.hash === '#bottom-sheet' || location.hash === '#menu') {
       history.back();
     }
   }
@@ -573,16 +577,38 @@
     return renderer;
   }
 
-  function tryInjectMenuOptions() {
-    if (!lastMenuContext || Date.now() - lastMenuContext.timestamp > 4000) {
-      return;
-    }
+  function isWatchOverflowSheet(sheetEl) {
+    if (location.pathname !== '/watch' || !sheetEl) return false;
+    const text = normalizeText(sheetEl.textContent);
+    const hasWatchAction = text.includes('report') || text.includes('save');
+    const isCardMenu =
+      text.includes('save to watch later') ||
+      text.includes('not interested') ||
+      text.includes("don't recommend channel");
+    return hasWatchAction && !isCardMenu;
+  }
 
-    const openSheet = document.querySelector('bottom-sheet-container:not([hidden])');
+  function tryInjectMenuOptions() {
+    const openSheet =
+      document.querySelector('bottom-sheet-container:not([hidden])') ||
+      document.querySelector('.menu-container');
     if (!openSheet) return;
     if (openSheet.querySelector('.ytmblock-menu-item')) return;
 
-    const { videoId, title, channelName } = lastMenuContext;
+    let ctx =
+      lastMenuContext && Date.now() - lastMenuContext.timestamp <= 4000 ? lastMenuContext : null;
+
+    // Fallback for mobile watch-page overflow menu if touch/click target wasn't captured
+    if (!ctx && isWatchOverflowSheet(openSheet)) {
+      const watchMeta = extractWatchPageMetadata();
+      if (watchMeta.channelName || watchMeta.videoId) {
+        ctx = watchMeta;
+      }
+    }
+
+    if (!ctx) return;
+
+    const { videoId, title, channelName } = ctx;
     if (!channelName && !videoId) return;
 
     // 1. Modern yt-list-view-model bottom sheet
@@ -618,7 +644,7 @@
       return;
     }
 
-    // 2. Legacy bottom-sheet-media-menu-item / menu-content bottom sheet
+    // 2. Legacy bottom-sheet-media-menu-item / desktop-mobile menu-content popup
     const legacyMenu = openSheet.querySelector('.bottom-sheet-media-menu-item, .menu-content');
     if (legacyMenu) {
       openSheet.classList.add('ytmblock-enhanced');
@@ -657,7 +683,7 @@
     } else if (
       location.pathname === '/watch' &&
       menuBtn.closest(
-        'yt-overflow-menu-button-view-model, yt-compactify-video-action-bar-view-model, ytm-slim-video-action-bar-renderer'
+        'yt-overflow-menu-button-view-model, yt-compactify-video-action-bar-view-model, ytm-slim-video-action-bar-renderer, ytm-slim-video-metadata-section-renderer, ytm-watch-metadata'
       )
     ) {
       meta = extractWatchPageMetadata();
@@ -671,6 +697,7 @@
     }
   }
 
+  document.addEventListener('touchstart', captureMenuTrigger, { capture: true, passive: true });
   document.addEventListener('pointerdown', captureMenuTrigger, true);
   document.addEventListener('click', captureMenuTrigger, true);
 
