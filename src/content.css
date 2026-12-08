@@ -182,6 +182,17 @@ bottom-sheet-container.ytmblock-enhanced .ytSpecBottomSheetLayoutContentWrapper:
 }
 
 /* Full-page blocker overlay for blocked watch / channel pages */
+html.ytmblock-page-blocked {
+  overflow: hidden !important;
+  background: #0f0f0f !important;
+}
+
+html.ytmblock-page-blocked body > :not(#ytmblock-page-blocker),
+html.ytmblock-page-blocked ytm-app {
+  display: none !important;
+  visibility: hidden !important;
+}
+
 #ytmblock-page-blocker {
   position: fixed;
   inset: 0;

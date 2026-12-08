@@ -39,6 +39,7 @@
   let toastTimer = null;
   let scanScheduled = false;
   let lastUrl = location.href;
+  let stoppedPageLoad = false;
 
   // --- Rule Compilation & Matching ---
 
@@ -210,23 +211,66 @@
     return /^\/(@[^/]+|channel\/[^/]+|c\/[^/]+|user\/[^/]+)/i.test(location.pathname);
   }
 
-  function extractChannelPageName() {
-    const headerTitle = document.querySelector(
-      'yt-page-header-view-model h1, ' +
-        '.ytPageHeaderViewModelHeadline, ' +
-        'yt-dynamic-text-view-model h1, ' +
-        'ytm-c4-tabbed-header-renderer .c4-tabbed-header-title, ' +
-        'h1.c4-tabbed-header-title'
-    );
-    if (headerTitle) {
-      const txt = (headerTitle.textContent || '').replace(/\s+/g, ' ').trim();
-      if (txt) return txt;
+  function extractChannelPageCandidates() {
+    const candidates = [];
+    const seen = new Set();
+    const push = (val) => {
+      const clean = (val || '').replace(/\s+/g, ' ').trim();
+      if (!clean) return;
+      const key = clean.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        candidates.push(clean);
+      }
+    };
+
+    // 1. URL handle (/ @handle, /c/name, /user/name)
+    const handleMatch = location.pathname.match(/^\/(@[^/]+)/i);
+    if (handleMatch) {
+      try {
+        const decoded = decodeURIComponent(handleMatch[1]);
+        push(decoded); // e.g. @ChannelName
+        push(decoded.slice(1)); // e.g. ChannelName
+      } catch {
+        push(handleMatch[1]);
+        push(handleMatch[1].slice(1));
+      }
     }
+    const namedMatch = location.pathname.match(/^\/(?:c|user)\/([^/]+)/i);
+    if (namedMatch) {
+      try {
+        push(decodeURIComponent(namedMatch[1]));
+      } catch {
+        push(namedMatch[1]);
+      }
+    }
+
+    // 2. Channel page header DOM (check all known header selectors)
+    const headerSelectors = [
+      'yt-page-header-view-model h1 .ytAttributedStringHost',
+      'yt-page-header-view-model h1',
+      '.ytPageHeaderViewModelHeadline',
+      'yt-dynamic-text-view-model h1',
+      'ytm-c4-tabbed-header-renderer .c4-tabbed-header-title',
+      'h1.c4-tabbed-header-title',
+      'meta[property="og:title"]',
+    ];
+    for (const sel of headerSelectors) {
+      const el = document.querySelector(sel);
+      if (!el) continue;
+      const val = el.tagName === 'META' ? el.getAttribute('content') : el.textContent;
+      push(val);
+    }
+
+    // 3. Document title
     if (document.title) {
       const cleaned = document.title.replace(/\s*-\s*YouTube$/i, '').trim();
-      if (cleaned && cleaned.toLowerCase() !== 'youtube') return cleaned;
+      if (cleaned && cleaned.toLowerCase() !== 'youtube') {
+        push(cleaned);
+      }
     }
-    return '';
+
+    return candidates;
   }
 
   function extractWatchPageMetadata() {
@@ -272,23 +316,66 @@
     return /^\/(@[^/]+|channel\/[^/]+|c\/[^/]+|user\/[^/]+)/i.test(location.pathname);
   }
 
-  function extractChannelPageName() {
-    const headerTitle = document.querySelector(
-      'yt-page-header-view-model h1, ' +
-        '.ytPageHeaderViewModelHeadline, ' +
-        'yt-dynamic-text-view-model h1, ' +
-        'ytm-c4-tabbed-header-renderer .c4-tabbed-header-title, ' +
-        'h1.c4-tabbed-header-title'
-    );
-    if (headerTitle) {
-      const txt = (headerTitle.textContent || '').replace(/\s+/g, ' ').trim();
-      if (txt) return txt;
+  function extractChannelPageCandidates() {
+    const candidates = [];
+    const seen = new Set();
+    const push = (val) => {
+      const clean = (val || '').replace(/\s+/g, ' ').trim();
+      if (!clean) return;
+      const key = clean.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        candidates.push(clean);
+      }
+    };
+
+    // 1. URL handle (/ @handle, /c/name, /user/name)
+    const handleMatch = location.pathname.match(/^\/(@[^/]+)/i);
+    if (handleMatch) {
+      try {
+        const decoded = decodeURIComponent(handleMatch[1]);
+        push(decoded); // e.g. @ChannelName
+        push(decoded.slice(1)); // e.g. ChannelName
+      } catch {
+        push(handleMatch[1]);
+        push(handleMatch[1].slice(1));
+      }
     }
+    const namedMatch = location.pathname.match(/^\/(?:c|user)\/([^/]+)/i);
+    if (namedMatch) {
+      try {
+        push(decodeURIComponent(namedMatch[1]));
+      } catch {
+        push(namedMatch[1]);
+      }
+    }
+
+    // 2. Channel page header DOM (check all known header selectors)
+    const headerSelectors = [
+      'yt-page-header-view-model h1 .ytAttributedStringHost',
+      'yt-page-header-view-model h1',
+      '.ytPageHeaderViewModelHeadline',
+      'yt-dynamic-text-view-model h1',
+      'ytm-c4-tabbed-header-renderer .c4-tabbed-header-title',
+      'h1.c4-tabbed-header-title',
+      'meta[property="og:title"]',
+    ];
+    for (const sel of headerSelectors) {
+      const el = document.querySelector(sel);
+      if (!el) continue;
+      const val = el.tagName === 'META' ? el.getAttribute('content') : el.textContent;
+      push(val);
+    }
+
+    // 3. Document title
     if (document.title) {
       const cleaned = document.title.replace(/\s*-\s*YouTube$/i, '').trim();
-      if (cleaned && cleaned.toLowerCase() !== 'youtube') return cleaned;
+      if (cleaned && cleaned.toLowerCase() !== 'youtube') {
+        push(cleaned);
+      }
     }
-    return '';
+
+    return candidates;
   }
 
   // --- DOM Filtering ---
@@ -312,6 +399,7 @@
   }
 
   function removePageBlocker() {
+    document.documentElement.classList.remove('ytmblock-page-blocked');
     const existing = document.getElementById('ytmblock-page-blocker');
     if (existing) existing.remove();
   }
@@ -327,7 +415,18 @@
   }
 
   function showPageBlocker(titleText, reasonText, onUnblock) {
+    document.documentElement.classList.add('ytmblock-page-blocked');
     pauseActiveVideo();
+
+    // Halt initial document loading so blocked channel/watch HTML & media don't load
+    if (document.readyState === 'loading') {
+      try {
+        window.stop();
+        stoppedPageLoad = true;
+      } catch {
+        // Ignore
+      }
+    }
 
     let overlay = document.getElementById('ytmblock-page-blocker');
     if (!overlay) {
@@ -384,6 +483,10 @@
       unblockBtn.onclick = () => {
         onUnblock();
         removePageBlocker();
+        if (stoppedPageLoad) {
+          stoppedPageLoad = false;
+          location.reload();
+        }
       };
     } else {
       unblockBtn.style.display = 'none';
@@ -436,15 +539,17 @@
 
     // 2. Channel page (/@handle, /channel/..., /c/..., /user/...)
     if (isChannelPageUrl()) {
-      const pageChannelName = extractChannelPageName();
-      const channelRule = findMatchingChannelRule(pageChannelName);
-      if (channelRule) {
-        showPageBlocker(
-          'Channel blocked',
-          `"${pageChannelName}" is in your blocked channels list.`,
-          () => unblockChannelRule(channelRule.raw, pageChannelName)
-        );
-        return;
+      const candidates = extractChannelPageCandidates();
+      for (const candidate of candidates) {
+        const channelRule = findMatchingChannelRule(candidate);
+        if (channelRule) {
+          showPageBlocker(
+            'Channel blocked',
+            `"${candidate}" is in your blocked channels list.`,
+            () => unblockChannelRule(channelRule.raw, candidate)
+          );
+          return;
+        }
       }
       removePageBlocker();
       return;
@@ -1025,6 +1130,7 @@
     settings = { ...DEFAULT_SETTINGS, ...stored };
     rebuildCompiledRules();
     applyDisplayClasses();
+    enforceCurrentPageBlock();
     startObserver();
     if (document.readyState === 'loading') {
       document.addEventListener('DOMContentLoaded', scanAndFilterPage, { once: true });
