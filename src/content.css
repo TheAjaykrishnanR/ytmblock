@@ -35,12 +35,17 @@ html.ytmblock-hide-bottom-bar #ytmblock-toast {
   bottom: 16px;
 }
 
-/* Hide top category / filter chip bar */
+/* Hide top category / filter chip bar and collapse its reserved spacing */
 html.ytmblock-hide-category-bar ytm-feed-filter-chip-bar-renderer,
 html.ytmblock-hide-category-bar ytm-related-chip-cloud-renderer,
 html.ytmblock-hide-category-bar .chip-bar,
-html.ytmblock-hide-category-bar .feed-filter-chip-bar-renderer {
+html.ytmblock-hide-category-bar .feed-filter-chip-bar-renderer,
+html.ytmblock-hide-category-bar .rich-grid-renderer-header:has(ytm-feed-filter-chip-bar-renderer),
+html.ytmblock-hide-category-bar .rich-grid-sticky-header:has(ytm-feed-filter-chip-bar-renderer) {
   display: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  height: 0 !important;
 }
 
 /* Hide community posts, polls, and backstage threads */
