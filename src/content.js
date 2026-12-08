@@ -69,30 +69,38 @@
     );
   }
 
-  function isChannelBlocked(channelName) {
-    if (!channelName || !compiledChannels.length) return false;
+  function findMatchingChannelRule(channelName) {
+    if (!channelName || !compiledChannels.length) return null;
     const norm = normalizeText(channelName);
     for (const rule of compiledChannels) {
       if (rule.type === 'regex') {
-        if (rule.regex.test(channelName)) return true;
+        if (rule.regex.test(channelName)) return rule;
       } else if (norm === rule.value) {
-        return true;
+        return rule;
       }
     }
-    return false;
+    return null;
   }
 
-  function isTitleBlocked(title) {
-    if (!title || !compiledKeywords.length) return false;
+  function isChannelBlocked(channelName) {
+    return Boolean(findMatchingChannelRule(channelName));
+  }
+
+  function findMatchingKeywordRule(title) {
+    if (!title || !compiledKeywords.length) return null;
     const norm = normalizeText(title);
     for (const rule of compiledKeywords) {
       if (rule.type === 'regex') {
-        if (rule.regex.test(title)) return true;
+        if (rule.regex.test(title)) return rule;
       } else if (rule.value && norm.includes(rule.value)) {
-        return true;
+        return rule;
       }
     }
-    return false;
+    return null;
+  }
+
+  function isTitleBlocked(title) {
+    return Boolean(findMatchingKeywordRule(title));
   }
 
   function isVideoIdBlocked(videoId) {
@@ -198,6 +206,29 @@
     };
   }
 
+  function isChannelPageUrl() {
+    return /^\/(@[^/]+|channel\/[^/]+|c\/[^/]+|user\/[^/]+)/i.test(location.pathname);
+  }
+
+  function extractChannelPageName() {
+    const headerTitle = document.querySelector(
+      'yt-page-header-view-model h1, ' +
+        '.ytPageHeaderViewModelHeadline, ' +
+        'yt-dynamic-text-view-model h1, ' +
+        'ytm-c4-tabbed-header-renderer .c4-tabbed-header-title, ' +
+        'h1.c4-tabbed-header-title'
+    );
+    if (headerTitle) {
+      const txt = (headerTitle.textContent || '').replace(/\s+/g, ' ').trim();
+      if (txt) return txt;
+    }
+    if (document.title) {
+      const cleaned = document.title.replace(/\s*-\s*YouTube$/i, '').trim();
+      if (cleaned && cleaned.toLowerCase() !== 'youtube') return cleaned;
+    }
+    return '';
+  }
+
   function extractWatchPageMetadata() {
     const videoId = extractVideoIdFromUrl(location.href);
 
@@ -237,6 +268,29 @@
     };
   }
 
+  function isChannelPageUrl() {
+    return /^\/(@[^/]+|channel\/[^/]+|c\/[^/]+|user\/[^/]+)/i.test(location.pathname);
+  }
+
+  function extractChannelPageName() {
+    const headerTitle = document.querySelector(
+      'yt-page-header-view-model h1, ' +
+        '.ytPageHeaderViewModelHeadline, ' +
+        'yt-dynamic-text-view-model h1, ' +
+        'ytm-c4-tabbed-header-renderer .c4-tabbed-header-title, ' +
+        'h1.c4-tabbed-header-title'
+    );
+    if (headerTitle) {
+      const txt = (headerTitle.textContent || '').replace(/\s+/g, ' ').trim();
+      if (txt) return txt;
+    }
+    if (document.title) {
+      const cleaned = document.title.replace(/\s*-\s*YouTube$/i, '').trim();
+      if (cleaned && cleaned.toLowerCase() !== 'youtube') return cleaned;
+    }
+    return '';
+  }
+
   // --- DOM Filtering ---
 
   function applyDisplayClasses() {
@@ -257,9 +311,152 @@
     }
   }
 
+  function removePageBlocker() {
+    const existing = document.getElementById('ytmblock-page-blocker');
+    if (existing) existing.remove();
+  }
+
+  function pauseActiveVideo() {
+    document.querySelectorAll('video').forEach((vid) => {
+      try {
+        if (!vid.paused) vid.pause();
+      } catch {
+        // Ignore playback pause errors
+      }
+    });
+  }
+
+  function showPageBlocker(titleText, reasonText, onUnblock) {
+    pauseActiveVideo();
+
+    let overlay = document.getElementById('ytmblock-page-blocker');
+    if (!overlay) {
+      overlay = document.createElement('div');
+      overlay.id = 'ytmblock-page-blocker';
+
+      const card = document.createElement('div');
+      card.className = 'ytmblock-blocker-card';
+
+      const iconWrap = document.createElement('div');
+      iconWrap.className = 'ytmblock-blocker-icon';
+      iconWrap.appendChild(createSvgIcon(PATH_BLOCK_CHANNEL));
+
+      const heading = document.createElement('h2');
+      heading.className = 'ytmblock-blocker-title';
+
+      const reason = document.createElement('p');
+      reason.className = 'ytmblock-blocker-reason';
+
+      const actions = document.createElement('div');
+      actions.className = 'ytmblock-blocker-actions';
+
+      const homeBtn = document.createElement('button');
+      homeBtn.type = 'button';
+      homeBtn.className = 'ytmblock-blocker-btn ytmblock-blocker-btn-primary';
+      homeBtn.textContent = 'Go Home';
+      homeBtn.addEventListener('click', () => {
+        location.href = 'https://m.youtube.com/';
+      });
+
+      const unblockBtn = document.createElement('button');
+      unblockBtn.type = 'button';
+      unblockBtn.className = 'ytmblock-blocker-btn ytmblock-blocker-btn-secondary';
+      unblockBtn.textContent = 'Unblock';
+
+      actions.appendChild(homeBtn);
+      actions.appendChild(unblockBtn);
+
+      card.appendChild(iconWrap);
+      card.appendChild(heading);
+      card.appendChild(reason);
+      card.appendChild(actions);
+      overlay.appendChild(card);
+
+      (document.body || document.documentElement).appendChild(overlay);
+    }
+
+    overlay.querySelector('.ytmblock-blocker-title').textContent = titleText;
+    overlay.querySelector('.ytmblock-blocker-reason').textContent = reasonText;
+
+    const unblockBtn = overlay.querySelector('.ytmblock-blocker-btn-secondary');
+    if (onUnblock) {
+      unblockBtn.style.display = '';
+      unblockBtn.onclick = () => {
+        onUnblock();
+        removePageBlocker();
+      };
+    } else {
+      unblockBtn.style.display = 'none';
+      unblockBtn.onclick = null;
+    }
+  }
+
+  function enforceCurrentPageBlock() {
+    if (!settings.enabled) {
+      removePageBlocker();
+      return;
+    }
+
+    // 1. Watch page (/watch?v=...)
+    if (location.pathname === '/watch') {
+      const { videoId, title, channelName } = extractWatchPageMetadata();
+
+      if (isVideoIdBlocked(videoId)) {
+        showPageBlocker(
+          'Video blocked',
+          title ? `"${title}" is in your blocked videos list.` : 'This video is blocked.',
+          () => unblockVideo(videoId)
+        );
+        return;
+      }
+
+      const channelRule = findMatchingChannelRule(channelName);
+      if (channelRule) {
+        showPageBlocker(
+          'Channel blocked',
+          `Videos from "${channelName}" are blocked by YTMBlock.`,
+          () => unblockChannelRule(channelRule.raw, channelName)
+        );
+        return;
+      }
+
+      const keywordRule = findMatchingKeywordRule(title);
+      if (keywordRule) {
+        showPageBlocker(
+          'Video blocked by keyword',
+          `Title matched blocked keyword "${keywordRule.raw}".`,
+          () => unblockKeywordRule(keywordRule.raw)
+        );
+        return;
+      }
+
+      removePageBlocker();
+      return;
+    }
+
+    // 2. Channel page (/@handle, /channel/..., /c/..., /user/...)
+    if (isChannelPageUrl()) {
+      const pageChannelName = extractChannelPageName();
+      const channelRule = findMatchingChannelRule(pageChannelName);
+      if (channelRule) {
+        showPageBlocker(
+          'Channel blocked',
+          `"${pageChannelName}" is in your blocked channels list.`,
+          () => unblockChannelRule(channelRule.raw, pageChannelName)
+        );
+        return;
+      }
+      removePageBlocker();
+      return;
+    }
+
+    removePageBlocker();
+  }
+
   function scanAndFilterPage() {
     scanScheduled = false;
     applyDisplayClasses();
+    enforceCurrentPageBlock();
 
     // Filter Shorts chip in filter bar
     const shouldHideShorts = Boolean(settings.enabled && settings.blockShorts);
@@ -321,6 +518,30 @@
     return new Promise((resolve) => {
       chrome.storage.local.set(partial, resolve);
     });
+  }
+
+  function unblockChannelRule(ruleRaw, displayName) {
+    const targetNorm = normalizeText(ruleRaw);
+    const next = settings.blockedChannels.filter((c) => normalizeText(c) !== targetNorm);
+    saveSettings({ blockedChannels: next });
+    showToast(`Unblocked channel "${displayName || ruleRaw}"`);
+  }
+
+  function unblockVideo(videoId) {
+    const cleanId = (videoId || '').trim();
+    if (!cleanId) return;
+    const next = settings.blockedVideos.filter(
+      (v) => (typeof v === 'string' ? v : v.id) !== cleanId
+    );
+    saveSettings({ blockedVideos: next });
+    showToast('Unblocked video');
+  }
+
+  function unblockKeywordRule(ruleRaw) {
+    const targetNorm = normalizeText(ruleRaw);
+    const next = settings.blockedKeywords.filter((k) => normalizeText(k) !== targetNorm);
+    saveSettings({ blockedKeywords: next });
+    showToast(`Removed blocked keyword "${ruleRaw}"`);
   }
 
   function blockChannel(channelName) {
@@ -623,35 +844,44 @@
     const { videoId, title, channelName } = ctx;
     if (!channelName && !videoId) return;
 
+    const matchedChannelRule = channelName ? findMatchingChannelRule(channelName) : null;
+    const videoAlreadyBlocked = Boolean(videoId && isVideoIdBlocked(videoId));
+
+    const channelLabel = matchedChannelRule ? 'Unblock channel' : 'Block channel';
+    const channelAction = () => {
+      closeBottomSheet(openSheet);
+      if (matchedChannelRule) {
+        unblockChannelRule(matchedChannelRule.raw, channelName);
+      } else {
+        blockChannel(channelName);
+      }
+    };
+
+    const videoLabel = videoAlreadyBlocked ? 'Unblock video' : 'Block video';
+    const videoAction = () => {
+      closeBottomSheet(openSheet);
+      if (videoAlreadyBlocked) {
+        unblockVideo(videoId);
+      } else {
+        blockVideo(videoId, title, channelName);
+      }
+    };
+
     // 1. Modern yt-list-view-model bottom sheet
     const modernList = openSheet.querySelector('yt-list-view-model[role="menu"], yt-list-view-model');
     if (modernList) {
       openSheet.classList.add('ytmblock-enhanced');
 
       if (channelName) {
-        const blockChannelEl = createModernMenuItem(
-          'Block channel',
-          channelName,
-          PATH_BLOCK_CHANNEL,
-          () => {
-            closeBottomSheet(openSheet);
-            blockChannel(channelName);
-          }
+        modernList.appendChild(
+          createModernMenuItem(channelLabel, channelName, PATH_BLOCK_CHANNEL, channelAction)
         );
-        modernList.appendChild(blockChannelEl);
       }
 
       if (videoId) {
-        const blockVideoEl = createModernMenuItem(
-          'Block video',
-          title || '',
-          PATH_BLOCK_VIDEO,
-          () => {
-            closeBottomSheet(openSheet);
-            blockVideo(videoId, title, channelName);
-          }
+        modernList.appendChild(
+          createModernMenuItem(videoLabel, title || '', PATH_BLOCK_VIDEO, videoAction)
         );
-        modernList.appendChild(blockVideoEl);
       }
       return;
     }
@@ -662,18 +892,12 @@
       openSheet.classList.add('ytmblock-enhanced');
       if (channelName) {
         legacyMenu.appendChild(
-          createLegacyMenuItem('Block channel', channelName, PATH_BLOCK_CHANNEL, () => {
-            closeBottomSheet(openSheet);
-            blockChannel(channelName);
-          })
+          createLegacyMenuItem(channelLabel, channelName, PATH_BLOCK_CHANNEL, channelAction)
         );
       }
       if (videoId) {
         legacyMenu.appendChild(
-          createLegacyMenuItem('Block video', title || '', PATH_BLOCK_VIDEO, () => {
-            closeBottomSheet(openSheet);
-            blockVideo(videoId, title, channelName);
-          })
+          createLegacyMenuItem(videoLabel, title || '', PATH_BLOCK_VIDEO, videoAction)
         );
       }
     }
@@ -712,6 +936,21 @@
   document.addEventListener('touchstart', captureMenuTrigger, { capture: true, passive: true });
   document.addEventListener('pointerdown', captureMenuTrigger, true);
   document.addEventListener('click', captureMenuTrigger, true);
+
+  // Prevent blocked watch-page videos from autoplaying behind the blocker overlay
+  document.addEventListener(
+    'play',
+    (e) => {
+      if (document.getElementById('ytmblock-page-blocker') && e.target instanceof HTMLMediaElement) {
+        try {
+          e.target.pause();
+        } catch {
+          // Ignore pause errors
+        }
+      }
+    },
+    true
+  );
 
   // Observe DOM for new video cards and newly opened bottom sheets
   const observer = new MutationObserver((mutations) => {
@@ -772,11 +1011,12 @@
     }
   });
 
-  // Respond to popup stats requests
+  // Respond to popup stats requests (only videos hidden by channel/keyword/video filter lists)
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (msg && msg.type === 'GET_STATS') {
-      const hiddenCards = document.querySelectorAll('.ytmblock-hidden[data-ytmblock-reason]').length;
-      sendResponse({ hiddenCount: hiddenCards });
+      scanAndFilterPage();
+      const hiddenCount = document.querySelectorAll('.ytmblock-hidden[data-ytmblock-reason]').length;
+      sendResponse({ hiddenCount });
     }
   });
 

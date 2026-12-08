@@ -180,3 +180,91 @@ bottom-sheet-container.ytmblock-enhanced .ytSpecBottomSheetLayoutContentWrapper:
   cursor: pointer;
   flex-shrink: 0;
 }
+
+/* Full-page blocker overlay for blocked watch / channel pages */
+#ytmblock-page-blocker {
+  position: fixed;
+  inset: 0;
+  z-index: 999990;
+  background: #0f0f0f;
+  color: #f1f1f1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  text-align: center;
+  font-family: Roboto, Arial, sans-serif;
+}
+
+#ytmblock-page-blocker .ytmblock-blocker-card {
+  max-width: 360px;
+  width: 100%;
+  background: #1a1a1a;
+  border: 1px solid #2c2c2c;
+  border-radius: 16px;
+  padding: 24px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.55);
+}
+
+#ytmblock-page-blocker .ytmblock-blocker-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: rgba(255, 0, 51, 0.16);
+  color: #ff4e45;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#ytmblock-page-blocker .ytmblock-blocker-icon svg {
+  width: 28px;
+  height: 28px;
+  fill: currentColor;
+}
+
+#ytmblock-page-blocker .ytmblock-blocker-title {
+  font-size: 18px;
+  font-weight: 700;
+  margin: 0;
+}
+
+#ytmblock-page-blocker .ytmblock-blocker-reason {
+  font-size: 13.5px;
+  color: #aaaaaa;
+  line-height: 1.45;
+  margin: 0;
+  word-break: break-word;
+}
+
+#ytmblock-page-blocker .ytmblock-blocker-actions {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  margin-top: 8px;
+}
+
+#ytmblock-page-blocker .ytmblock-blocker-btn {
+  flex: 1;
+  padding: 10px 14px;
+  border-radius: 999px;
+  border: none;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+#ytmblock-page-blocker .ytmblock-blocker-btn-primary {
+  background: #f1f1f1;
+  color: #0f0f0f;
+}
+
+#ytmblock-page-blocker .ytmblock-blocker-btn-secondary {
+  background: #2c2c2c;
+  color: #f1f1f1;
+}

@@ -39,9 +39,22 @@
     return (str || '').replace(/\s+/g, ' ').trim().toLowerCase();
   }
 
+  function refreshPageStats() {
+    chrome.tabs.query({ active: true, currentWindow: true }, (activeTabs) => {
+      const tab = activeTabs && activeTabs[0];
+      if (!tab || !tab.id) return;
+      chrome.tabs.sendMessage(tab.id, { type: 'GET_STATS' }, (res) => {
+        if (chrome.runtime.lastError || !res) return;
+        pageStats.textContent = `${res.hiddenCount} hidden on this page`;
+      });
+    });
+  }
+
   function savePartial(partial) {
     state = { ...state, ...partial };
-    chrome.storage.local.set(partial);
+    chrome.storage.local.set(partial, () => {
+      setTimeout(refreshPageStats, 150);
+    });
     render();
   }
 
@@ -324,12 +337,5 @@
     render();
   });
 
-  chrome.tabs.query({ active: true, currentWindow: true }, (activeTabs) => {
-    const tab = activeTabs && activeTabs[0];
-    if (!tab || !tab.id || !tab.url || !tab.url.startsWith('https://m.youtube.com')) return;
-    chrome.tabs.sendMessage(tab.id, { type: 'GET_STATS' }, (res) => {
-      if (chrome.runtime.lastError || !res) return;
-      pageStats.textContent = `${res.hiddenCount} hidden on this page`;
-    });
-  });
+  refreshPageStats();
 })();
